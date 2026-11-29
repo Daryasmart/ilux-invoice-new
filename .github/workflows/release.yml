@@ -1,68 +1,15 @@
-name: Release iLUX Invoice
-
+name: release
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: write
-
-env:
-  LIVE_PLUGIN: https://daryasmart.com/wp-content/plugins/ilux-invoice
-
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Read plugin version
-        id: version
-        run: |
-          V=$(grep -m1 "^ \* Version:" ilux-invoice.php | sed 's/.*Version:[[:space:]]*//' | tr -d ' \r')
-          echo "value=$V" >> "$GITHUB_OUTPUT"
-
-      - name: Ensure app/app.html
-        run: |
-          set -e
-          if [ -s app/app.html ]; then echo "app.html in repo"; exit 0; fi
-          mkdir -p app
-          curl -fsSL --retry 3 "$LIVE_PLUGIN/app/app.html" -o app/app.html
-          SIZE=$(wc -c < app/app.html); echo "downloaded $SIZE bytes"
-          if [ "$SIZE" -lt 300000 ] || ! grep -qi "</html>" app/app.html; then
-            echo "::error::app/app.html could not be fetched completely"; exit 1; fi
-
-      - name: Ensure data/seed.php
-        run: |
-          set -e
-          if [ -s data/seed.php ]; then echo "seed in repo"; exit 0; fi
-          mkdir -p data
-          if curl -fsSL --retry 2 "$LIVE_PLUGIN/data/seed.php" -o data/seed.php && grep -q "ILUX_SEED_JSON" data/seed.php; then
-            echo "seed fetched"; exit 0; fi
-          echo "::warning::seed not public — shipping placeholder"
-          cat > data/seed.php <<'PHP'
-<?php
-defined( 'ABSPATH' ) || exit;
-return '{"app":"ilux-invoice","version":1,"catalog":[],"invoices":[],"counter":{"next":2048}}';
-PHP
-
-      - name: Build package
-        run: |
-          set -e
-          mkdir -p build/ilux-invoice
-          rsync -a --exclude '.git' --exclude '.github' --exclude 'build' --exclude 'tools' \
-            --exclude '.gitignore' --exclude '*.zip' --exclude '*.ps1' --exclude 'README.md' \
-            ./ build/ilux-invoice/
-          cd build && zip -qr ../ilux-invoice.zip ilux-invoice && unzip -l ../ilux-invoice.zip
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.version.outputs.value }}
-          name: iLUX Invoice ${{ steps.version.outputs.value }}
-          files: ilux-invoice.zip
-          generate_release_notes: true
-          fail_on_unmatched_files: true
+      - run: bash tools/build.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
