@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # The plugin folder of the live site is used only when a large asset is
+  # missing from the repository (app/app.html always; data/seed.php when public).
+  LIVE_PLUGIN: https://daryasmart.com/wp-content/plugins/ilux-invoice
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -21,16 +26,59 @@ jobs:
       - name: Read plugin version
         id: version
         run: |
-          V=$(grep -m1 "Version:" ilux-invoice.php | sed 's/.*Version:[[:space:]]*//' | tr -d ' \r')
+          V=$(grep -m1 "^ \* Version:" ilux-invoice.php | sed 's/.*Version:[[:space:]]*//' | tr -d ' \r')
           echo "value=$V" >> "$GITHUB_OUTPUT"
           echo "Plugin version: $V"
 
-      - name: Verify required files
+      - name: Ensure app/app.html
+        run: |
+          set -e
+          if [ -s app/app.html ]; then
+            echo "app/app.html is in the repository ($(wc -c < app/app.html) bytes)"
+            exit 0
+          fi
+          echo "app/app.html missing — fetching from the live site"
+          mkdir -p app
+          curl -fsSL --retry 3 "$LIVE_PLUGIN/app/app.html" -o app/app.html
+          SIZE=$(wc -c < app/app.html)
+          echo "downloaded $SIZE bytes"
+          if [ "$SIZE" -lt 300000 ] || ! grep -qi "</html>" app/app.html; then
+            echo "::error::app/app.html could not be fetched completely — upload it to the repository"
+            exit 1
+          fi
+
+      - name: Ensure data/seed.php
+        run: |
+          set -e
+          if [ -s data/seed.php ]; then
+            echo "data/seed.php is in the repository"
+            exit 0
+          fi
+          mkdir -p data
+          if curl -fsSL --retry 2 "$LIVE_PLUGIN/data/seed.php" -o data/seed.php; then
+            if grep -q "ILUX_SEED_JSON" data/seed.php; then
+              echo "data/seed.php fetched from the live site"
+              exit 0
+            fi
+          fi
+          echo "::warning::data/seed.php is not public — shipping an empty seed (existing sites keep their data)"
+          cat > data/seed.php <<'PHP'
+<?php
+// Placeholder seed: this build was made without the original data snapshot.
+// The plugin keeps whatever is already in the database (existing sites are not
+// affected). To seed a brand-new install, put the real data/seed.php here.
+defined( 'ABSPATH' ) || exit;
+return '{"app":"ilux-invoice","version":1,"catalog":[],"invoices":[],"counter":{"next":2048}}';
+PHP
+
+      - name: Verify plugin files
         run: |
           set -e
           test -s ilux-invoice.php
-          test -s app/app.html || (echo "::error::app/app.html is missing in the repository" && exit 1)
-          test -s data/seed.php || (echo "::error::data/seed.php is missing in the repository" && exit 1)
+          test -s app/app.html
+          test -s data/seed.php
+          test -s includes/class-ilux-updater.php
+          test -s includes/patches/ilux-app-1.4.0-d.php
 
       - name: Build plugin package
         run: |
@@ -50,7 +98,7 @@ jobs:
             ./ build/ilux-invoice/
           cd build
           zip -qr ../ilux-invoice.zip ilux-invoice
-          unzip -l ../ilux-invoice.zip | head -40
+          unzip -l ../ilux-invoice.zip
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
