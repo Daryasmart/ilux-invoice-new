@@ -1,0 +1,62 @@
+name: Release iLUX Invoice
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read plugin version
+        id: version
+        run: |
+          V=$(grep -m1 "Version:" ilux-invoice.php | sed 's/.*Version:[[:space:]]*//' | tr -d ' \r')
+          echo "value=$V" >> "$GITHUB_OUTPUT"
+          echo "Plugin version: $V"
+
+      - name: Verify required files
+        run: |
+          set -e
+          test -s ilux-invoice.php
+          test -s app/app.html || (echo "::error::app/app.html is missing in the repository" && exit 1)
+          test -s data/seed.php || (echo "::error::data/seed.php is missing in the repository" && exit 1)
+
+      - name: Build plugin package
+        run: |
+          set -e
+          mkdir -p build/ilux-invoice
+          rsync -a \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'build' \
+            --exclude 'tools' \
+            --exclude '.gitignore' \
+            --exclude '*.zip' \
+            --exclude '*.ps1' \
+            --exclude 'MANIFEST.txt' \
+            --exclude 'BUILD.md' \
+            --exclude 'README.md' \
+            ./ build/ilux-invoice/
+          cd build
+          zip -qr ../ilux-invoice.zip ilux-invoice
+          unzip -l ../ilux-invoice.zip | head -40
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.value }}
+          name: iLUX Invoice ${{ steps.version.outputs.value }}
+          files: ilux-invoice.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
