@@ -1,7 +1,8 @@
 <?php
 /**
  * wp-admin integration: a "فاکتور iLUX" menu that opens the app full-height,
- * and an access page to choose which roles may use it.
+ * an access page to choose which roles may use it, and a report of the page
+ * patches that could not be applied (the app page is pre-built).
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -105,6 +106,8 @@ final class ILUX_Admin {
 			<p><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener"><code><?php echo esc_html( $url ); ?></code></a></p>
 			<p class="description"><?php esc_html_e( 'این نشانی برنامه را در صفحه کامل (بدون پیشخوان) باز می‌کند و برای موبایل هم مناسب است. برای نمایش داخل یک برگه از این کد کوتاه استفاده کنید:', 'ilux-invoice' ); ?> <code dir="ltr">[ilux_invoice height="900"]</code></p>
 
+			<?php self::render_patch_report(); ?>
+
 			<h2><?php esc_html_e( 'داده‌ها', 'ilux-invoice' ); ?></h2>
 			<p>
 				<?php
@@ -157,6 +160,48 @@ final class ILUX_Admin {
 			</form>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Shows which page patches could not be applied. The app is served from a
+	 * pre-built page, so a missed anchor is the usual cause of a broken screen.
+	 */
+	private static function render_patch_report() {
+		$r = get_option( 'ilux_inv_patch_report' );
+		echo '<h2>' . esc_html__( 'وضعیت تغییرات صفحه', 'ilux-invoice' ) . '</h2>';
+		if ( ! is_array( $r ) ) {
+			echo '<p class="description">' . esc_html__( 'هنوز گزارش ساخته نشده است. یک بار «فاکتور iLUX ← صدور فاکتور» را باز کنید و به این صفحه برگردید.', 'ilux-invoice' ) . '</p>';
+			return;
+		}
+		$missing = isset( $r['missing'] ) && is_array( $r['missing'] ) ? $r['missing'] : array();
+		$when    = isset( $r['at'] ) ? human_time_diff( (int) $r['at'], time() ) : '—';
+		$ver     = isset( $r['version'] ) ? (string) $r['version'] : '—';
+		$applied = isset( $r['applied'] ) ? (int) $r['applied'] : 0;
+		if ( empty( $missing ) ) {
+			echo '<div class="notice notice-success inline"><p>' . esc_html(
+				sprintf(
+					/* translators: 1: version, 2: number of applied patches, 3: age */
+					__( 'همهٔ %2$s تغییر صفحه در نسخهٔ %1$s اعمال شد (آخرین بازشدن صفحه: %3$s پیش).', 'ilux-invoice' ),
+					$ver,
+					$applied,
+					$when
+				)
+			) . '</p></div>';
+			return;
+		}
+		echo '<div class="notice notice-error inline"><p><b>' . esc_html(
+			sprintf(
+				/* translators: 1: version, 2: count, 3: age */
+				__( 'در نسخهٔ %1$s، %2$s تغییر صفحه اعمال نشد (آخرین بازشدن صفحه: %3$s پیش). این فهرست را برای پشتیبانی بفرستید:', 'ilux-invoice' ),
+				$ver,
+				count( $missing ),
+				$when
+			)
+		) . '</b></p><ol dir="ltr" style="margin:6px 0 6px 24px;font-size:12px">';
+		foreach ( $missing as $m ) {
+			echo '<li><code>' . esc_html( $m ) . '</code></li>';
+		}
+		echo '</ol></div>';
 	}
 
 	/** Persian/Arabic digits to Latin, +98/0098 to 0. */
