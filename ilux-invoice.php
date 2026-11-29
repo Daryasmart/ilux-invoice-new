@@ -3,7 +3,7 @@
  * Plugin Name:       فاکتور iLUX
  * Plugin URI:        https://ilux.ir/
  * Description:       صدور پیش‌فاکتور و فاکتور فروش با لیست‌های قیمت، همان وب‌اپ فاکتور iLUX با همان قالب، فونت و خروجی PDF؛ داده‌ها در دیتابیس وردپرس ذخیره می‌شوند.
- * Version:           1.4.1
+ * Version:           1.4.2
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            iLUX
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ILUX_INV_VERSION', '1.4.1' );
+define( 'ILUX_INV_VERSION', '1.4.2' );
 define( 'ILUX_INV_DB_VERSION', '2' );
 define( 'ILUX_INV_FILE', __FILE__ );
 define( 'ILUX_INV_DIR', plugin_dir_path( __FILE__ ) );

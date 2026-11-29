@@ -9,9 +9,8 @@
  *
  * Every patch is an exact find/replace pair. When the exact text is not found
  * (different whitespace, ZWNJ/space, line wrapping) the same pair is tried as
- * a whitespace-tolerant pattern, so a page that only differs in spacing still
- * receives the changes. Unmatched patches are reported in the debug log
- * instead of corrupting the page.
+ * a whitespace-tolerant pattern. A patch that cannot be applied is recorded
+ * and shown on the Access page (admins only) instead of breaking the page.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -23,20 +22,25 @@ final class ILUX_Page {
 		'includes/patches/ilux-app-1.4.0-b.php',
 		'includes/patches/ilux-app-1.4.0-c.php',
 		'includes/patches/ilux-app-1.4.0-d.php',
+		'includes/patches/ilux-app-1.4.2-a.php',
 	);
 
 	/** @var string[]|null keys of the patches that did not match (null = not run yet) */
 	private static $missing = null;
+
+	/** @var array|null last run summary */
+	private static $report = null;
 
 	public static function apply( $html ) {
 		if ( null !== self::$missing ) {
 			return self::finish( $html );
 		}
 		$missing = array();
+		$applied = 0;
 		foreach ( self::PATCH_FILES as $rel ) {
 			$file = ILUX_INV_DIR . $rel;
 			if ( ! is_readable( $file ) ) {
-				$missing[] = basename( $rel ) . ' (missing)';
+				$missing[] = basename( $rel ) . ' (missing file)';
 				continue;
 			}
 			$pairs = include $file;
@@ -50,13 +54,24 @@ final class ILUX_Page {
 				$n    = 0;
 				$html = self::replace( $html, (string) $pair[0], (string) $pair[1], $n );
 				if ( 0 === $n ) {
-					$missing[] = $key;
+					$missing[] = basename( $rel ) . ' / ' . $key;
+				} else {
+					$applied++;
 				}
 			}
 		}
 		self::$missing = $missing;
+		self::$report  = array(
+			'version' => ILUX_INV_VERSION,
+			'at'      => time(),
+			'applied' => $applied,
+			'missing' => $missing,
+		);
+		if ( is_user_logged_in() && current_user_can( 'manage_options' ) ) {
+			update_option( 'ilux_inv_patch_report', self::$report, false );
+		}
 		if ( $missing && defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-			error_log( 'iLUX invoice 1.4.1: page patches not applied: ' . implode( ', ', $missing ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			error_log( 'iLUX invoice ' . ILUX_INV_VERSION . ': page patches not applied: ' . implode( ', ', $missing ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 		}
 		return self::finish( $html );
 	}
@@ -90,10 +105,14 @@ final class ILUX_Page {
 
 	/** Marks the served page so the version can be checked from the page source. */
 	private static function finish( $html ) {
-		return str_replace( '<body>', '<body>' . "\n" . '<!-- ilux-page 1.4.1 -->', $html );
+		return str_replace( '<body>', '<body>' . "\n" . '<!-- ilux-page ' . ILUX_INV_VERSION . ' -->', $html );
 	}
 
 	public static function missing() {
 		return self::$missing;
+	}
+
+	public static function report() {
+		return self::$report;
 	}
 }
